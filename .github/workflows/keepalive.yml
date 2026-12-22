@@ -1,0 +1,36 @@
+name: Keep Scheduled Workflows Active
+
+on:
+  schedule:
+    # Weekly on Monday at 02:19 UTC (07:49 IST, off :00/:30 congestion)
+    - cron: '19 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Push empty commit if idle >= 45 days
+        run: |
+          LAST_COMMIT_TS=$(git log -1 --format=%ct)
+          NOW_TS=$(date +%s)
+          AGE_DAYS=$(( (NOW_TS - LAST_COMMIT_TS) / 86400 ))
+          echo "Days since last commit: ${AGE_DAYS}"
+
+          if [ "${AGE_DAYS}" -ge 45 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "chore: keepalive to prevent schedule auto-pause [skip ci]"
+            git push origin master
+          else
+            echo "Repo active; skipping keepalive commit."
+          fi
